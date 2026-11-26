@@ -1,0 +1,81 @@
+# =============================================================================
+# Multi-DBMS Operational Thresholds & Maintenance Guardrails
+# =============================================================================
+# Every threshold is validated at load time by src/config.py.
+
+mssql:
+  blocking:
+    warning_duration_sec: 30
+    critical_duration_sec: 120
+    warning_blocked_sessions: 3
+    critical_blocked_sessions: 10
+  tempdb:
+    warning_free_pct: 20.0
+    critical_free_pct: 10.0
+  storage:
+    warning_used_pct: 80.0
+    critical_used_pct: 90.0
+    log_warning_used_pct: 75.0
+    log_critical_used_pct: 90.0
+  backup_sla:
+    full_backup_warning_hours: 26.0
+    full_backup_critical_hours: 50.0
+    log_backup_warning_hours: 1.5
+    log_backup_critical_hours: 4.0
+  memory_grants:
+    pending_grants_warning: 1
+    pending_grants_critical: 5
+    semaphore_available_warning_pct: 20.0
+    semaphore_available_critical_pct: 10.0
+    oversized_grant_warning_mb: 1024.0
+    oversized_grant_critical_mb: 4096.0
+    min_grant_for_waste_check_mb: 256.0
+    low_used_ratio_warning: 0.25
+    low_used_ratio_critical: 0.10
+  index_maintenance:
+    min_page_count: 1000
+    reorg_min_fragmentation_pct: 10.0
+    rebuild_min_fragmentation_pct: 30.0
+    default_maxdop: 2
+    default_lock_timeout_ms: 5000
+    default_online: true
+    default_sort_in_tempdb: true
+    default_wait_at_low_priority: true
+    default_max_duration_minutes: 1
+    default_abort_after_wait: SELF
+
+postgres:
+  cache_hit_ratio:
+    warning_min_pct: 98.0
+    critical_min_pct: 95.0
+  connections:
+    warning_used_pct: 75.0
+    critical_used_pct: 90.0
+  idle_in_transaction:
+    warning_duration_sec: 60
+    critical_duration_sec: 300
+  long_running_query:
+    warning_duration_sec: 120
+    critical_duration_sec: 600
+  replication_lag:
+    warning_mb: 64.0
+    critical_mb: 256.0
+  xid_wraparound:
+    warning_age_pct: 50.0
+    critical_age_pct: 75.0
+  vacuum_advisor:
+    min_live_tuples: 10000
+    dead_tuple_ratio_warning_pct: 10.0
+    dead_tuple_ratio_critical_pct: 20.0
+    stale_autovacuum_warning_hours: 72.0
+    min_dead_tuples_for_vacuum: 5000
+  reindex_advisor:
+    min_index_size_mb: 50.0
+    bloat_ratio_warning_pct: 30.0
+    bloat_ratio_critical_pct: 50.0
+
+alerting:
+  min_severity: WARNING
+  dedup_ttl_seconds: 1800
+  environment: production
+  runbook_base_url: https://runbooks.example.internal/dba

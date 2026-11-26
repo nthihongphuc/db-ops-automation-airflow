@@ -1,0 +1,90 @@
+# =============================================================================
+# Lightweight Local Demo Stack: PostgreSQL 16 + SQL Server 2022 + Optional Airflow
+# Usage:
+#   cp .env.example .env
+#   docker compose up -d                    # Starts PostgreSQL + SQL Server only
+#   docker compose --profile airflow up -d  # Also starts Airflow Standalone UI
+# =============================================================================
+
+services:
+  pg-target-01:
+    image: postgres:16-alpine
+    container_name: dbops-pg-target-01
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dba_monitor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ChangeMe_PgDemoPwd!2026}
+      POSTGRES_DB: ${POSTGRES_DB:-retail_demo}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=256MB"
+      - "-c"
+      - "log_min_duration_statement=1000"
+      - "-c"
+      - "track_io_timing=on"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dba_monitor} -d ${POSTGRES_DB:-retail_demo}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - pg_demo_data:/var/lib/postgresql/data
+
+  sql-src-01:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: dbops-sql-src-01
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Developer"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-ChangeMe_StrongDemoPwd!2026}
+      MSSQL_MEMORY_LIMIT_MB: 2048
+    ports:
+      - "${MSSQL_PORT:-1433}:1433"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' || exit 1",
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+    volumes:
+      - mssql_demo_data:/var/opt/mssql
+
+  airflow-standalone:
+    image: apache/airflow:2.9.3-python3.11
+    container_name: dbops-airflow-standalone
+    profiles: ["airflow"]
+    restart: unless-stopped
+    depends_on:
+      pg-target-01:
+        condition: service_healthy
+    environment:
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: ${AIRFLOW__CORE__LOAD_EXAMPLES:-false}
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+      PYTHONPATH: /opt/airflow
+      DBOPS_THRESHOLDS_PATH: /opt/airflow/config/thresholds.yaml
+      ALERT_DRY_RUN: ${ALERT_DRY_RUN:-true}
+      ALERT_SLACK_WEBHOOK_URL: ${ALERT_SLACK_WEBHOOK_URL:-}
+      ALERT_TELEGRAM_BOT_TOKEN: ${ALERT_TELEGRAM_BOT_TOKEN:-}
+      ALERT_TELEGRAM_CHAT_ID: ${ALERT_TELEGRAM_CHAT_ID:-}
+      ALERT_GENERIC_WEBHOOK_URL: ${ALERT_GENERIC_WEBHOOK_URL:-}
+      _PIP_ADDITIONAL_REQUIREMENTS: "PyYAML requests apache-airflow-providers-postgres apache-airflow-providers-microsoft-mssql"
+    ports:
+      - "${AIRFLOW_PORT:-8080}:8080"
+    volumes:
+      - ./dags:/opt/airflow/dags:ro
+      - ./src:/opt/airflow/src:ro
+      - ./sql:/opt/airflow/sql:ro
+      - ./config:/opt/airflow/config:ro
+    command: ["standalone"]
+
+volumes:
+  pg_demo_data:
+  mssql_demo_data:

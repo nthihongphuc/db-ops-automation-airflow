@@ -1,0 +1,30 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# Environment & secrets
+.env
+.env.local
+*.pem
+*.key
+
+# Airflow local runtime artifacts
+airflow/logs/
+airflow/airflow.db
+airflow/standalone_admin_password.txt
+airflow/webserver_config.py
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
