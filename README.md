@@ -1,5 +1,15 @@
 # Multi-DBMS Proactive Operations, Health Monitoring & Maintenance Platform (SQL Server & PostgreSQL + Apache Airflow)
 
+[![CI](https://github.com/nthihongphuc/db-ops-automation-airflow/actions/workflows/ci.yml/badge.svg)](https://github.com/nthihongphuc/db-ops-automation-airflow/actions/workflows/ci.yml)
+![SQL Server 2022](https://img.shields.io/badge/SQL%20Server-2022-CC2927?style=flat-square&logo=microsoftsqlserver&logoColor=white)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+![Apache Airflow](https://img.shields.io/badge/Apache%20Airflow-2.x-017CEE?style=flat-square&logo=apacheairflow&logoColor=white)
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
+[![License: MIT](https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square)](./LICENSE)
+
+[Architecture](#architecture) • [Diagnostic Catalog](#diagnostic-checks--maintenance-catalog) • [Quickstart](#quickstart) • [Verification](#sample-outputs) • [License](#license)
+
 A clean-architecture Database Reliability Engineering (DBRE) automation platform for **Microsoft SQL Server** and **PostgreSQL**, orchestrated by **Apache Airflow**.
 
 Rather than embedding SQL strings and business rules directly inside Airflow DAG files, all diagnostic SQL templates, threshold evaluation rules, maintenance planners, and alert formatters live in a pure, typed Python library (`src/`) with **100% unit-test coverage via `pytest`**. Airflow DAGs (`dags/`) act as thin, idempotent orchestration wrappers around `src/` and `sql/`.
@@ -177,3 +187,10 @@ Runbook: https://runbooks.example.internal/dba/mssql
    - PostgreSQL advisor operates on leaf relations (`relkind = 'r'`, `'i'`) only, emits `DROP INDEX CONCURRENTLY` (or manual constraint swap advisory) for invalid indexes rather than invalidly running `REINDEX INDEX CONCURRENTLY`, emits `REINDEX INDEX CONCURRENTLY` for bloated valid leaf indexes, and reminds operators that `VACUUM` / `DROP INDEX CONCURRENTLY` / `REINDEX CONCURRENTLY` require autocommit mode outside transaction blocks.
 4. **Alert Noise Control**: Deterministic SHA-256 finding fingerprints combined with a configurable TTL deduplicator suppress repeated alerts for ongoing incidents across 5-minute Airflow schedules while immediately re-alerting if severity escalates (`WARNING` -> `CRITICAL`).
 5. **Strict Threshold Validation**: `src/config.py` validates threshold ordering at startup (e.g., rejecting inverted warning/critical bounds) so misconfigured YAML fails fast in CI rather than silently blinding production alerting.
+
+---
+
+## License
+
+Licensed under the [MIT License](./LICENSE).
+
