@@ -8,11 +8,11 @@
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square)](./LICENSE)
 
-[Architecture](#architecture) • [Diagnostic Catalog](#diagnostic-checks--maintenance-catalog) • [Quickstart](#quickstart) • [Verification](#sample-outputs) • [License](#license)
+[Architecture](#architecture) • [Diagnostic Catalog](#diagnostic-checks--maintenance-catalog) • [Standalone DBA CLI](#standalone-dba-incident-triage-cli) • [Live PG16 Verification](#live-postgresql-16-bloat-detection--recovery-verification) • [Quickstart](#quickstart) • [License](#license)
 
-A clean-architecture Database Reliability Engineering (DBRE) automation platform for **Microsoft SQL Server** and **PostgreSQL**, orchestrated by **Apache Airflow**.
+A clean-architecture Database Reliability Engineering (DBRE) automation platform for **Microsoft SQL Server** and **PostgreSQL**, orchestrated by **Apache Airflow** and directly executable via a **Standalone DBA Incident-Triage CLI (`python -m src.cli`)**.
 
-Rather than embedding SQL strings and business rules directly inside Airflow DAG files, all diagnostic SQL templates, threshold evaluation rules, maintenance planners, and alert formatters live in a pure, typed Python library (`src/`) with **100% unit-test coverage via `pytest`**. Airflow DAGs (`dags/`) act as thin, idempotent orchestration wrappers around `src/` and `sql/`.
+Rather than embedding SQL strings and business rules directly inside Airflow DAG files, all diagnostic SQL templates, threshold evaluation rules, maintenance planners, and alert formatters live in a pure, typed Python library (`src/`) with comprehensive `pytest` coverage. Both Apache Airflow DAGs (`dags/`) and the standalone terminal/cron CLI (`src/cli.py`) act as thin, read-only-safe entrypoints around `src/` and `sql/`.
 
 ---
 
@@ -20,18 +20,19 @@ Rather than embedding SQL strings and business rules directly inside Airflow DAG
 
 ```mermaid
 flowchart LR
-    subgraph Orchestration["Apache Airflow Orchestration"]
+    subgraph Entrypoints["Orchestration & On-Call Triage"]
         SCH["Airflow Scheduler"]
         D1["mssql_health_check_dag"]
         D2["mssql_memory_grant_report_dag"]
         D3["mssql_index_maintenance_dag"]
         D4["pg_health_and_vacuum_advisor_dag"]
+        CLI["Standalone DBA Triage CLI\n(python -m src.cli)"]
         SCH --> D1 & D2 & D3 & D4
     end
 
     subgraph Databases["Target OLTP Instances"]
         SQL["SQL Server (sql-src-01)"]
-        PG["PostgreSQL (pg-target-01)"]
+        PG["PostgreSQL 16 (pg-target-01)"]
     end
 
     subgraph Core["Decoupled Python Core (src/)"]
@@ -49,6 +50,8 @@ flowchart LR
 
     D1 & D2 & D3 -->|Read-Only DMVs & Guarded DDL| SQL
     D4 -->|Read-Only Catalogs| PG
+    CLI -->|Read-Only Tx + 5s Timeout| PG
+    CLI -->|Offline Demo & Guarded Plans| MS_EV & PG_EV
     SQL --> MS_EV
     PG --> PG_EV
     THR --> MS_EV & PG_EV
@@ -88,6 +91,8 @@ db-ops-automation-airflow/
 │   ├── mssql_memory_grant_report_dag.py # 15-min memory grant contention report DAG
 │   ├── mssql_index_maintenance_dag.py   # Weekly dry-run-safe index maintenance DAG
 │   └── pg_health_and_vacuum_advisor_dag.py # 10-min PostgreSQL health + vacuum/reindex advisor
+├── scripts/
+│   └── verify_live_pg_ops.py            # Live PG16 bloat & invalid-index verification harness
 ├── sql/
 │   ├── mssql/
 │   │   ├── instance_health_check.sql
@@ -97,17 +102,79 @@ db-ops-automation-airflow/
 │       ├── instance_health_check.sql
 │       └── vacuum_reindex_advisor.sql
 ├── src/
+│   ├── cli.py                           # Standalone DBA Incident-Triage CLI (demo & live read-only)
 │   ├── config.py                        # Typed YAML loader with threshold invariant validation
 │   ├── models.py                        # Finding, Severity, HealthReport, MaintenanceAction
 │   ├── mssql/                           # Pure Python SQL Server evaluators & planners
 │   ├── postgres/                        # Pure Python PostgreSQL evaluators & advisors
 │   └── alerting/
 │       └── notifier.py                  # Markdown/Slack/Telegram/Webhook router + TTL dedup
-├── tests/                               # Synthetic unit test suite (healthy/degraded/critical)
+├── tests/                               # Synthetic unit tests + standalone CLI & LF hygiene tests
 ├── docker-compose.yml                   # Local Postgres 16 + SQL Server 2022 + optional Airflow
 ├── pyproject.toml
 ├── requirements.txt
 └── .env.example
+```
+
+---
+
+## Standalone DBA Incident-Triage CLI
+
+On-call DBAs and CI pipelines can invoke the decoupled evaluators directly from terminal or cron **without booting Apache Airflow**. In `--mode live`, all PostgreSQL queries run inside an explicit read-only transaction with a hard 5-second local statement timeout (`SET TRANSACTION READ ONLY; SET LOCAL statement_timeout = '5000ms'`) via `psycopg`, `psycopg2`, or a `psql` subprocess fallback, and always roll back on exit.
+
+```bash
+# 1. PostgreSQL health check — offline demo (Markdown or JSON)
+python -m src.cli pg-health --mode demo --format markdown
+python -m src.cli pg-health --mode demo --format json
+
+#    CI / cron gate: --strict exits 1 on CRITICAL findings, 0 on OK/WARNING
+python -m src.cli pg-health --mode demo --scenario healthy --strict
+python -m src.cli pg-health --mode demo --scenario degraded --strict
+
+#    Live read-only PostgreSQL triage (DSN sourced from env var; never echoed)
+export PG_OPS_DSN="postgresql://dba_monitor:ChangeMe_PgDemoPwd!2026@127.0.0.1:5432/retail_demo"
+python -m src.cli pg-health --mode live --dsn-env PG_OPS_DSN --config config/thresholds.yaml --format markdown --strict
+
+# 2. PostgreSQL VACUUM (ANALYZE) / REINDEX CONCURRENTLY / DROP INDEX CONCURRENTLY advisor
+python -m src.cli pg-vacuum-advisor --mode demo --format markdown
+python -m src.cli pg-vacuum-advisor --mode live --dsn-env PG_OPS_DSN --format json
+
+# 3. SQL Server guarded index maintenance planner (WAIT_AT_LOW_PRIORITY, SORT_IN_TEMPDB, LOCK_TIMEOUT)
+python -m src.cli mssql-index-plan --mode demo --config config/thresholds.yaml --format markdown
+python -m src.cli mssql-index-plan --mode demo --format json
+```
+
+---
+
+## Live PostgreSQL 16 Bloat Detection & Recovery Verification
+
+To prove end-to-end correctness against real PostgreSQL system catalogs (`pg_stat_database`, `pg_stat_activity`, `pg_stat_user_tables`, `pg_index`), [`scripts/verify_live_pg_ops.py`](./scripts/verify_live_pg_ops.py) runs a deterministic bloat and invalid-index drill against a live **PostgreSQL 16.14** container:
+
+1. Creates `ops_demo.ledger_bloat` with `autovacuum_enabled = false`, inserts **25,000 rows**, then executes `UPDATE` on **7,500 rows (30%)** and `DELETE` on **3,750 rows (15%)** (45% churn) to generate authentic dead tuples.
+2. Executes `CREATE UNIQUE INDEX CONCURRENTLY idx_ledger_bloat_dup ON ops_demo.ledger_bloat (dup_key)` on a column containing duplicate values so PostgreSQL leaves behind a real `INVALID` leaf index (`pg_index.indisvalid = false`).
+3. Flushes PG16 backend statistics (`SELECT pg_stat_force_next_flush()`), runs `python -m src.cli pg-health --mode live` and `python -m src.cli pg-vacuum-advisor --mode live`, executes the emitted remediation commands in autocommit mode, and re-runs the advisor to verify full recovery.
+
+### Measured Live Results (`PostgreSQL 16.14`, `127.0.0.1:25441/ops_demo_db`)
+
+| Metric / Advisor Output | Before Remediation (Bloated PG 16.14) | After Emitted Remediation |
+|---|---:|---:|
+| `n_live_tup` (`ops_demo.ledger_bloat`) | `21,250` | `21,250` |
+| `n_dead_tup` (`ops_demo.ledger_bloat`) | `11,250` | `0` |
+| `dead_tuple_ratio_pct` | `34.62%` (`CRITICAL`, >= 20%) | `0.00%` |
+| Invalid Leaf Indexes (`NOT indisvalid`) | `1` (`idx_ledger_bloat_dup`) | `0` |
+| `pg-vacuum-advisor --mode live` Actions | `2` (`VACUUM_ANALYZE`, `DROP_INVALID_INDEX`) | `0` |
+
+Exact safe SQL commands emitted by `python -m src.cli pg-vacuum-advisor --mode live` and verified end-to-end:
+
+```sql
+VACUUM (ANALYZE) "ops_demo"."ledger_bloat";
+DROP INDEX CONCURRENTLY "ops_demo"."idx_ledger_bloat_dup";
+```
+
+Reproduce locally against a disposable PostgreSQL 16 container (automatically removed in `finally`):
+
+```bash
+python scripts/verify_live_pg_ops.py --spawn-docker
 ```
 
 ---

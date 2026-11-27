@@ -25,8 +25,18 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Compile Python modules, DAGs and tests
-        run: python -m compileall -q src dags tests
+      - name: Compile Python modules, DAGs, scripts, and tests
+        run: python -m compileall -q src dags tests scripts
 
       - name: Run Pytest suite
         run: python -m pytest -v
+
+      - name: Run standalone DBA Triage CLI smoke checks (offline demo mode)
+        run: |
+          python -m src.cli pg-health --mode demo --format markdown
+          python -m src.cli pg-health --mode demo --format json
+          python -m src.cli pg-health --mode demo --scenario healthy --strict
+          python -m src.cli pg-vacuum-advisor --mode demo --format markdown
+          python -m src.cli pg-vacuum-advisor --mode demo --format json
+          python -m src.cli mssql-index-plan --mode demo --format markdown
+          python -m src.cli mssql-index-plan --mode demo --format json

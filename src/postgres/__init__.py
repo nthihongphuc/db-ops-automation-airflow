@@ -12,6 +12,7 @@ from src.postgres.vacuum_reindex_advisor import (
     PostgresIndexCandidate,
     PostgresTableBloatCandidate,
     advise_postgres_maintenance,
+    plan_postgres_maintenance,
     quote_pg_ident,
     render_pg_maintenance_script,
 )
@@ -26,6 +27,7 @@ __all__ = [
     "PostgresXidMetric",
     "advise_postgres_maintenance",
     "evaluate_postgres_health",
+    "plan_postgres_maintenance",
     "quote_pg_ident",
     "render_pg_maintenance_script",
 ]

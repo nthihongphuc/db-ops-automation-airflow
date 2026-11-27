@@ -250,3 +250,8 @@ def render_pg_maintenance_script(actions: list[MaintenanceAction]) -> str:
         lines.append("")
 
     return "\n".join(lines).rstrip() + "\n"
+
+
+# Backwards-compatible alias for CLI and external callers
+plan_postgres_maintenance = advise_postgres_maintenance
+
